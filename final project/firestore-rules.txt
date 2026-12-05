@@ -1,0 +1,46 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Checks the signed-in user's role in the users collection
+    function isAdmin() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "admin";
+    }
+
+    // USERS: you can read your own profile (admin can read all).
+    // Nobody can write from the app, so a resident can't change their role to admin.
+    match /users/{userId} {
+      allow read: if request.auth != null && (request.auth.uid == userId || isAdmin());
+      allow write: if false;
+    }
+
+    // REQUESTS
+    match /requests/{requestId} {
+
+      // Residents can only read their own requests. Admin can read all.
+      allow read: if request.auth != null
+        && (resource.data.uid == request.auth.uid || isAdmin());
+
+      // You can only create a request under your own uid, and it must start as "Submitted"
+      allow create: if request.auth != null
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == "Submitted";
+
+      // Admin can update anything. A resident can only edit or cancel their own request
+      // while it's still "Submitted", and can't change the owner or completion date.
+      allow update: if request.auth != null && (
+        isAdmin() || (
+          resource.data.uid == request.auth.uid
+          && resource.data.status == "Submitted"
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.status in ["Submitted", "Cancelled"]
+          && request.resource.data.dateCompleted == resource.data.dateCompleted
+        )
+      );
+
+      // Nobody can delete. Requests are cancelled instead so there's always a record.
+      allow delete: if false;
+    }
+  }
+}
