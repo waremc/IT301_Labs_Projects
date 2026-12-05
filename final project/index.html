@@ -1,0 +1,934 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>JMU FixIT Maintenance Tracker</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: "Segoe UI", Arial, sans-serif;
+      background: #f4f3f7;
+      color: #222;
+      line-height: 1.5;
+    }
+
+    /* Header now holds the title on the left and the signed-in user on the right */
+    header {
+      background: #450084;
+      color: white;
+      padding: 20px 32px;
+      border-bottom: 8px solid #cbb677;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+
+    .user-info {
+      font-size: 14px;
+      text-align: right;
+    }
+
+    .user-info button {
+      margin-top: 5px;
+      background: transparent;
+      color: white;
+      border-color: #cbb677;
+    }
+
+    main {
+      max-width: 1100px;
+      margin: 32px auto;
+      padding: 0 16px;
+      display: flex;
+      gap: 24px;
+      align-items: flex-start;
+    }
+
+    /* Keep the form at a fixed width as page expands and let the requests side take up the remaining space */
+    main > section {
+      flex: 0 0 340px;
+    }
+
+    main > div {
+      flex: 1;
+    }
+
+    section {
+      background: white;
+      border: 1px solid #ddd;
+      border-radius: 10px;
+      padding: 20px 24px;
+      margin-bottom: 24px;
+    }
+
+    h2 {
+      color: #450084;
+      font-size: 18px;
+      margin-bottom: 16px;
+    }
+
+    /* Form */
+    label {
+      display: block;
+      font-size: 14px;
+      font-weight: 600;
+      margin: 13px 0 5px;
+    }
+
+    input, select, textarea {
+      width: 100%;
+      padding: 8px;
+      font: inherit;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      background: white;
+    }
+
+    textarea {
+      resize: vertical;
+    }
+
+    button {
+      font: inherit;
+      font-weight: 600;
+      padding: 8px 16px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      background: white;
+      cursor: pointer;
+    }
+
+    .btn-primary {
+      width: 100%;
+      margin-top: 19px;
+      background: #450084;
+      color: white;
+      border: none;
+    }
+
+    .btn-secondary {
+      width: 100%;
+      margin-top: 8px;
+    }
+
+    .btn-cancel {
+      color: #c62828;
+    }
+
+    .message {
+      background: #e8f5e9;
+      color: #2e7d32;
+      padding: 10px;
+      border-radius: 6px;
+      font-size: 14px;
+    }
+
+    /* Error version of the message box */
+    .message.error {
+      background: #fdecec;
+      color: #c62828;
+    }
+
+    /* Used by JavaScript to hide and show elements */
+    .hidden {
+      display: none;
+    }
+
+    /* Summary */
+    .stats {
+      display: flex;
+      gap: 16px;
+    }
+
+    .stat {
+      flex: 1;
+      background: #f4f3f7;
+      border-radius: 8px;
+      padding: 13px;
+    }
+
+    .stat p {
+      font-size: 13px;
+      color: #666;
+    }
+
+    .stat strong {
+      font-size: 24px;
+      color: #450084;
+    }
+
+    /* Filters */
+    .filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    /* Search takes a full row that the 4 dropdowns will share on the next row */
+    .filters input {
+      flex: 1 1 100%;
+    }
+
+    .filters select {
+      flex: 1;
+    }
+
+    /* Request cards */
+    .card {
+      border: 1px solid #ddd;
+      border-left: 5px solid #450084;
+      border-radius: 8px;
+      padding: 16px;
+      margin-bottom: 13px;
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+
+    .card:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 6px 14px rgba(0, 0, 0, 0.1);
+    }
+
+    .card.in-progress {
+      border-left-color: #f2b705;
+    }
+
+    .card.completed {
+      border-left-color: #2e7d32;
+    }
+
+    /* Listed last so emergency red always wins */
+    .card.emergency {
+      border-left-color: #c62828;
+    }
+
+    /* Cancelled requests stay on record but are greyed out */
+    .card.cancelled {
+      border-left-color: #999;
+      opacity: 0.6;
+    }
+
+    .card h3 {
+      font-size: 16px;
+    }
+
+    .card .details {
+      font-size: 14px;
+      color: #666;
+      margin-bottom: 10px;
+    }
+
+    /* Date and time info under each request */
+    .card .meta {
+      font-size: 13px;
+      color: #666;
+      margin-top: 8px;
+    }
+
+    .card-buttons {
+      margin-top: 10px;
+      display: flex;
+      gap: 8px;
+    }
+
+    @media (max-width: 800px) {
+      main {
+        flex-direction: column;
+        align-items: stretch;
+      }
+
+      main > section {
+        flex-basis: auto;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <header>
+    <div>
+      <h1>JMU FixIT Maintenance Tracker</h1>
+      <p>Submit and track dorm &amp; apartment maintenance requests</p>
+    </div>
+
+    <!-- Filled in by JavaScript after sign in -->
+    <div class="user-info">
+      <p><span id="user-name"></span> (<span id="user-role"></span>)</p>
+      <button id="signout-button">Sign Out</button>
+    </div>
+  </header>
+
+  <main>
+
+    <!-- New / Edit Request Form -->
+    <section>
+      <h2 id="form-heading">New Request</h2>
+
+      <!-- JavaScript shows success and error messages here -->
+      <p id="form-message" class="message hidden"></p>
+
+      <form id="request-form">
+        <label for="title">Issue Title *</label>
+        <input type="text" id="title" placeholder="e.g., Leaking sink">
+
+        <label for="description">Description</label>
+        <textarea id="description" rows="3"></textarea>
+
+        <label for="building">Building *</label>
+        <select id="building">
+          <option value="">Select a building</option>
+          <option>Hunters Ridge</option>
+          <option>Shorts Hall</option>
+          <option>Sunchase</option>
+        </select>
+
+        <label for="room">Room / Apartment Number * (e.g., 509 or 1372B)</label>
+        <input type="text" id="room">
+
+        <label for="category">Category</label>
+        <select id="category">
+          <option>Plumbing</option>
+          <option>Electrical</option>
+          <option>HVAC</option>
+          <option>Appliance</option>
+          <option>Furniture</option>
+          <option>Pest</option>
+          <option>Other</option>
+        </select>
+
+        <label for="priority">Priority</label>
+        <select id="priority">
+          <option>Low</option>
+          <option>Medium</option>
+          <option>High</option>
+          <option>Emergency</option>
+        </select>
+
+        <!-- Only the admin sees these, and only while editing -->
+        <div id="admin-fields" class="hidden">
+          <label for="status">Status</label>
+          <select id="status">
+            <option>Submitted</option>
+            <option>In Progress</option>
+            <option>Completed</option>
+          </select>
+
+          <label for="date-completed">Date Completed</label>
+          <input type="date" id="date-completed">
+        </div>
+
+        <button type="submit" id="submit-button" class="btn-primary">Submit Request</button>
+        <button type="button" id="stop-editing-button" class="btn-secondary hidden">Stop Editing</button>
+      </form>
+    </section>
+
+    <div>
+      <!-- Summary - calculated with JavaScript from the requests in Firestore -->
+      <section>
+        <h2>Summary</h2>
+        <div class="stats">
+          <div class="stat">
+            <p>Open Requests</p>
+            <strong id="stat-open">0</strong>
+          </div>
+          <div class="stat">
+            <p>Avg. Days to Complete</p>
+            <strong id="stat-average">-</strong>
+          </div>
+          <div class="stat">
+            <p>Top Category</p>
+            <strong id="stat-category">-</strong>
+          </div>
+        </div>
+      </section>
+
+      <!-- Requests List -->
+      <section>
+        <h2 id="list-heading">Requests</h2>
+
+        <div class="filters">
+          <input type="search" id="search" placeholder="Search requests" aria-label="Search requests">
+          <select id="filter-building" aria-label="Filter by building">
+            <option value="">All Buildings</option>
+            <option>Hunters Ridge</option>
+            <option>Shorts Hall</option>
+            <option>Sunchase</option>
+          </select>
+          <select id="filter-category" aria-label="Filter by category">
+            <option value="">All Categories</option>
+            <option>Plumbing</option>
+            <option>Electrical</option>
+            <option>HVAC</option>
+            <option>Appliance</option>
+            <option>Furniture</option>
+            <option>Pest</option>
+            <option>Other</option>
+          </select>
+          <select id="filter-priority" aria-label="Filter by priority">
+            <option value="">All Priorities</option>
+            <option>Low</option>
+            <option>Medium</option>
+            <option>High</option>
+            <option>Emergency</option>
+          </select>
+          <select id="filter-status" aria-label="Filter by status">
+            <option value="">All Statuses</option>
+            <option>Submitted</option>
+            <option>In Progress</option>
+            <option>Completed</option>
+            <option>Cancelled</option>
+          </select>
+        </div>
+
+        <!-- Request cards are created here by JavaScript from Firestore -->
+        <div id="request-list"></div>
+      </section>
+    </div>
+
+  </main>
+
+  <!-- Firebase libraries -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
+
+  <script>
+    // ================= FIREBASE SETUP =================
+
+    // Firebase configuration (paste yours here - same as signin.html)
+    const firebaseConfig = {
+      apiKey: "AIzaSyB_iSUK7-peDs9V0w773f30dQShI9JY_Ko",
+      authDomain: "it301-final-project-jmu-fixit.firebaseapp.com",
+      projectId: "it301-final-project-jmu-fixit",
+      storageBucket: "it301-final-project-jmu-fixit.firebasestorage.app",
+      messagingSenderId: "947772042854",
+      appId: "1:947772042854:web:5aef32aea21091f93147a7"
+    };
+
+    // Connect to Firebase, Authentication, and Firestore
+    firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth();
+    const db = firebase.firestore();
+
+
+    // ================= VARIABLES =================
+
+    let currentUser = null;    // the signed-in Firebase user
+    let userRole = "resident"; // "resident" or "admin", read from the users collection
+    let allRequests = [];      // every request this user is allowed to see
+    let editingId = null;      // the id of the request being edited (null = adding a new one)
+
+    // Room must be 3 or 4 digits, with an optional letter at the end (509, 1913, 1372B)
+    const roomPattern = /^[0-9]{3,4}[A-Za-z]?$/;
+
+    // Form elements
+    const form = document.getElementById("request-form");
+    const formHeading = document.getElementById("form-heading");
+    const formMessage = document.getElementById("form-message");
+    const submitButton = document.getElementById("submit-button");
+    const stopEditingButton = document.getElementById("stop-editing-button");
+    const adminFields = document.getElementById("admin-fields");
+
+
+    // ================= SIGN IN CHECK =================
+
+    auth.onAuthStateChanged(async function(user) {
+
+      // Not signed in: send them to the sign in page
+      if (user === null) {
+        window.location.href = "signin.html";
+        return;
+      }
+
+      currentUser = user;
+
+      // Look up this user's name and role in the users collection
+      try {
+        const snapshot = await db.collection("users").doc(user.uid).get();
+
+        if (snapshot.exists) {
+          userRole = snapshot.data().role;
+          document.getElementById("user-name").textContent = snapshot.data().name;
+        } else {
+          console.log("User record not found.");
+          document.getElementById("user-name").textContent = user.email;
+        }
+      } catch (error) {
+        console.error(error);
+      }
+
+      // Show which role is signed in and change the heading to match
+      document.getElementById("user-role").textContent = userRole;
+      if (userRole === "admin") {
+        document.getElementById("list-heading").textContent = "All Requests";
+      } else {
+        document.getElementById("list-heading").textContent = "My Requests";
+      }
+
+      loadRequests();
+    });
+
+    // Sign out button
+    document.getElementById("signout-button").addEventListener("click", function() {
+      auth.signOut();   // onAuthStateChanged then sends them to signin.html
+    });
+
+
+    // ================= LOAD REQUESTS FROM FIRESTORE =================
+
+    function loadRequests() {
+      let requestsQuery = db.collection("requests");
+
+      // Residents only load their own requests. The admin loads all requests.
+      if (userRole !== "admin") {
+        requestsQuery = requestsQuery.where("uid", "==", currentUser.uid);
+      }
+
+      // onSnapshot runs once now, then again every time a request is added or changed,
+      // so the page always matches the database
+      requestsQuery.onSnapshot(function(snapshot) {
+        allRequests = [];
+
+        snapshot.forEach(function(doc) {
+          const request = doc.data();
+          request.id = doc.id;   // keep the document id so it can be edited it later
+          allRequests.push(request);
+        });
+
+        // Newest requests first
+        allRequests.sort(function(a, b) {
+          return b.dateSubmitted.toDate() - a.dateSubmitted.toDate();
+        });
+
+        displayRequests();
+        updateSummary();
+      }, function(error) {
+        console.error(error);
+        showMessage("Could not load requests.", true);
+      });
+    }
+
+
+    // ================= ADD OR SAVE A REQUEST =================
+
+    form.addEventListener("submit", async function(event) {
+      event.preventDefault();   // stop the page from reloading
+
+      // Stop here if anything is missing or invalid
+      if (validateForm() === false) {
+        return;
+      }
+
+      // The fields everyone can fill in
+      const requestData = {
+        title: document.getElementById("title").value.trim(),
+        description: document.getElementById("description").value.trim(),
+        building: document.getElementById("building").value,
+        room: document.getElementById("room").value.trim().toUpperCase(),
+        category: document.getElementById("category").value,
+        priority: document.getElementById("priority").value
+      };
+
+      try {
+        if (editingId === null) {
+          // NEW REQUEST: add who submitted it and when. Every request starts as "Submitted".
+          requestData.status = "Submitted";
+          requestData.uid = currentUser.uid;
+          requestData.submittedBy = currentUser.email;
+          requestData.dateSubmitted = new Date();
+          requestData.dateCompleted = null;
+
+          await db.collection("requests").add(requestData);
+          showMessage("Request submitted successfully.", false);
+
+        } else {
+          // EDITING: only the admin can change the status and completion date
+          if (userRole === "admin") {
+            requestData.status = document.getElementById("status").value;
+
+            if (requestData.status === "Completed") {
+              requestData.dateCompleted = new Date(document.getElementById("date-completed").value + "T00:00");
+            } else {
+              requestData.dateCompleted = null;
+            }
+          }
+
+          await db.collection("requests").doc(editingId).update(requestData);
+          showMessage("Changes saved.", false);
+        }
+
+        resetForm();
+
+      } catch (error) {
+        console.error(error);
+        showMessage("Could not save the request: " + error.message, true);
+      }
+    });
+
+
+    // ================= FORM VALIDATION =================
+
+    // Returns true if the form is OK, otherwise shows the problems and returns false
+    function validateForm() {
+      const errors = [];
+      const title = document.getElementById("title").value.trim();
+      const building = document.getElementById("building").value;
+      const room = document.getElementById("room").value.trim();
+
+      if (title === "") {
+        errors.push("Enter an issue title.");
+      }
+
+      if (building === "") {
+        errors.push("Select a building.");
+      }
+
+      if (room === "") {
+        errors.push("Enter a room or apartment number.");
+      } else if (roomPattern.test(room) === false) {
+        errors.push("Room must be 3-4 digits with an optional letter (e.g., 509 or 1372B).");
+      }
+
+      // Extra checks when the admin marks a request as Completed
+      if (userRole === "admin" && editingId !== null && document.getElementById("status").value === "Completed") {
+        const dateValue = document.getElementById("date-completed").value;
+
+        if (dateValue === "") {
+          errors.push("A completed request needs a completion date.");
+        } else {
+          const completed = new Date(dateValue + "T00:00");
+          const request = findRequest(editingId);
+          const submitted = request.dateSubmitted.toDate();
+          submitted.setHours(0, 0, 0, 0);   // compare dates only, not times
+
+          if (completed < submitted) {
+            errors.push("Completion date can't be before the submitted date.");
+          }
+          if (completed > new Date()) {
+            errors.push("Completion date can't be in the future.");
+          }
+        }
+      }
+
+      if (errors.length > 0) {
+        showMessage(errors.join(" "), true);
+        return false;
+      }
+      return true;
+    }
+
+
+    // ================= EDIT AND CANCEL =================
+
+    // Puts a request's values into the form so it can be changed
+    function startEditing(id) {
+      const request = findRequest(id);
+      editingId = id;
+
+      document.getElementById("title").value = request.title;
+      document.getElementById("description").value = request.description;
+      document.getElementById("building").value = request.building;
+      document.getElementById("room").value = request.room;
+      document.getElementById("category").value = request.category;
+      document.getElementById("priority").value = request.priority;
+
+      // The admin also gets the status and completion date fields
+      if (userRole === "admin") {
+        document.getElementById("status").value = request.status;
+
+        if (request.dateCompleted) {
+          // A date input needs the format YYYY-MM-DD
+          const d = request.dateCompleted.toDate();
+          const month = String(d.getMonth() + 1).padStart(2, "0");
+          const day = String(d.getDate()).padStart(2, "0");
+          document.getElementById("date-completed").value = d.getFullYear() + "-" + month + "-" + day;
+        } else {
+          document.getElementById("date-completed").value = "";
+        }
+
+        adminFields.classList.remove("hidden");
+      }
+
+      formHeading.textContent = "Edit Request";
+      submitButton.textContent = "Save Changes";
+      stopEditingButton.classList.remove("hidden");
+      formMessage.classList.add("hidden");
+      form.scrollIntoView();
+    }
+
+    // Puts the form back to "New Request"
+    function resetForm() {
+      form.reset();
+      editingId = null;
+      formHeading.textContent = "New Request";
+      submitButton.textContent = "Submit Request";
+      stopEditingButton.classList.add("hidden");
+      adminFields.classList.add("hidden");
+    }
+
+    stopEditingButton.addEventListener("click", function() {
+      resetForm();
+      formMessage.classList.add("hidden");
+    });
+
+    // Cancelling changes the status instead of deleting, so there's always a record
+    async function cancelRequest(id) {
+      const request = findRequest(id);
+
+      if (confirm("Cancel \"" + request.title + "\"? It will stay on record as Cancelled.") === false) {
+        return;
+      }
+
+      try {
+        await db.collection("requests").doc(id).update({ status: "Cancelled" });
+        if (editingId === id) {
+          resetForm();
+        }
+        showMessage("Request cancelled.", false);
+      } catch (error) {
+        console.error(error);
+        showMessage("Could not cancel the request: " + error.message, true);
+      }
+    }
+
+
+    // ================= DISPLAY REQUEST CARDS =================
+
+    function displayRequests() {
+      const list = document.getElementById("request-list");
+      list.innerHTML = "";   // clear the old cards (safe so no user text is added this way)
+
+      // Current search and filter values
+      const searchText = document.getElementById("search").value.trim().toLowerCase();
+      const building = document.getElementById("filter-building").value;
+      const category = document.getElementById("filter-category").value;
+      const priority = document.getElementById("filter-priority").value;
+      const status = document.getElementById("filter-status").value;
+
+      let shown = 0;
+
+      for (const request of allRequests) {
+
+        // Search: skip requests whose title and description don't contain the search text
+        const text = (request.title + " " + request.description).toLowerCase();
+        if (searchText !== "" && text.includes(searchText) === false) continue;
+
+        // Filters: an empty value ("") means "All"
+        if (building !== "" && request.building !== building) continue;
+        if (category !== "" && request.category !== category) continue;
+        if (priority !== "" && request.priority !== priority) continue;
+        if (status !== "" && request.status !== status) continue;
+
+        list.appendChild(createCard(request));
+        shown++;
+      }
+
+      if (shown === 0) {
+        const empty = document.createElement("p");
+        empty.textContent = "No requests to show.";
+        list.appendChild(empty);
+      }
+    }
+
+    // Builds one request card.
+    // SECURITY: every value goes in with textContent, never innerHTML, so if someone types
+    // HTML or a script into a field (an XSS attack) it shows up as plain text instead of running.
+    function createCard(request) {
+      const card = document.createElement("div");
+      card.classList.add("card");
+
+      // Stripe color from the status and priority
+      if (request.status === "In Progress") card.classList.add("in-progress");
+      if (request.status === "Completed") card.classList.add("completed");
+      if (request.priority === "Emergency") card.classList.add("emergency");
+      if (request.status === "Cancelled") card.classList.add("cancelled");
+
+      const title = document.createElement("h3");
+      title.textContent = request.title;
+      card.appendChild(title);
+
+      const details = document.createElement("p");
+      details.classList.add("details");
+      details.textContent = request.building + " - Room " + request.room + " - " + request.category +
+        " - " + request.priority + " - " + request.status;
+      card.appendChild(details);
+
+      const description = document.createElement("p");
+      description.textContent = request.description;
+      card.appendChild(description);
+
+      // Date submitted and how long ago
+      const submitted = request.dateSubmitted.toDate();
+      let metaText = "Submitted " + submitted.toLocaleString() + " (" + timeAgo(submitted) + ")";
+
+      // The admin also sees who submitted it
+      if (userRole === "admin") {
+        metaText += " by " + request.submittedBy;
+      }
+
+      // Completed requests show how many days they took
+      if (request.status === "Completed" && request.dateCompleted) {
+        const completed = request.dateCompleted.toDate();
+        metaText += " - Completed " + completed.toLocaleDateString() + ", took " + daysBetween(submitted, completed) + " day(s)";
+      }
+
+      const meta = document.createElement("p");
+      meta.classList.add("meta");
+      meta.textContent = metaText;
+      card.appendChild(meta);
+
+      // Buttons depend on the role:
+      //  - Admin can edit anything that isn't cancelled, and cancel anything still open
+      //  - Residents can only edit or cancel their request while it's still "Submitted"
+      let canEdit = false;
+      let canCancel = false;
+
+      if (userRole === "admin") {
+        canEdit = request.status !== "Cancelled";
+        canCancel = request.status === "Submitted" || request.status === "In Progress";
+      } else {
+        canEdit = request.status === "Submitted";
+        canCancel = request.status === "Submitted";
+      }
+
+      const buttons = document.createElement("div");
+      buttons.classList.add("card-buttons");
+
+      if (canEdit) {
+        const editButton = document.createElement("button");
+        editButton.textContent = "Edit";
+        editButton.addEventListener("click", function() {
+          startEditing(request.id);
+        });
+        buttons.appendChild(editButton);
+      }
+
+      if (canCancel) {
+        const cancelButton = document.createElement("button");
+        cancelButton.textContent = "Cancel Request";
+        cancelButton.classList.add("btn-cancel");
+        cancelButton.addEventListener("click", function() {
+          cancelRequest(request.id);
+        });
+        buttons.appendChild(cancelButton);
+      }
+
+      card.appendChild(buttons);
+      return card;
+    }
+
+    // Redraw the list whenever the search box or a filter changes
+    document.getElementById("search").addEventListener("input", displayRequests);
+    document.getElementById("filter-building").addEventListener("change", displayRequests);
+    document.getElementById("filter-category").addEventListener("change", displayRequests);
+    document.getElementById("filter-priority").addEventListener("change", displayRequests);
+    document.getElementById("filter-status").addEventListener("change", displayRequests);
+
+
+    // ================= SUMMARY STATISTICS =================
+
+    function updateSummary() {
+      let openCount = 0;
+      let completedCount = 0;
+      let totalDays = 0;
+      const categoryCounts = {};   // e.g. { Plumbing: 3, HVAC: 1 }
+
+      for (const request of allRequests) {
+        // Cancelled requests don't count toward the statistics
+        if (request.status === "Cancelled") continue;
+
+        // 1. Open = Submitted or In Progress
+        if (request.status === "Submitted" || request.status === "In Progress") {
+          openCount++;
+        }
+
+        // 2. Add up the days each completed request took
+        if (request.status === "Completed" && request.dateCompleted) {
+          completedCount++;
+          totalDays += daysBetween(request.dateSubmitted.toDate(), request.dateCompleted.toDate());
+        }
+
+        // 3. Count how many requests are in each category
+        if (categoryCounts[request.category] === undefined) {
+          categoryCounts[request.category] = 0;
+        }
+        categoryCounts[request.category]++;
+      }
+
+      document.getElementById("stat-open").textContent = openCount;
+
+      // Average days to complete (only if something has been completed)
+      if (completedCount > 0) {
+        document.getElementById("stat-average").textContent = (totalDays / completedCount).toFixed(1);
+      } else {
+        document.getElementById("stat-average").textContent = "-";
+      }
+
+      // Find the category with the highest count
+      let topCategory = "-";
+      let topCount = 0;
+      for (const category in categoryCounts) {
+        if (categoryCounts[category] > topCount) {
+          topCategory = category;
+          topCount = categoryCounts[category];
+        }
+      }
+      document.getElementById("stat-category").textContent = topCategory;
+    }
+
+
+    // ================= HELPER FUNCTIONS =================
+
+    // Finds a request in allRequests by its id
+    function findRequest(id) {
+      return allRequests.find(function(request) {
+        return request.id === id;
+      });
+    }
+
+    // Shows a green success message or a red error message above the form
+    function showMessage(text, isError) {
+      formMessage.textContent = text;
+      formMessage.classList.remove("hidden");
+
+      if (isError) {
+        formMessage.classList.add("error");
+      } else {
+        formMessage.classList.remove("error");
+      }
+    }
+
+    // Whole days between two dates (same day = 0)
+    function daysBetween(start, end) {
+      const startDay = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+      const endDay = new Date(end.getFullYear(), end.getMonth(), end.getDate());
+      return Math.round((endDay - startDay) / (1000 * 60 * 60 * 24));
+    }
+
+    // Time since a date as text: "just now", "5 minutes ago", "3 hours ago", "2 days ago"
+    function timeAgo(date) {
+      const minutes = Math.floor((new Date() - date) / (1000 * 60));
+
+      if (minutes < 1) return "just now";
+      if (minutes < 60) return minutes + " minute(s) ago";
+
+      const hours = Math.floor(minutes / 60);
+      if (hours < 24) return hours + " hour(s) ago";
+
+      return Math.floor(hours / 24) + " day(s) ago";
+    }
+  </script>
+
+</body>
+
+</html>
